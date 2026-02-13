@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <title>نسر الشمال الأسطوري</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Arial', sans-serif; touch-action: manipulation; }
+        canvas { display: block; }
+        #ui { position: absolute; top: 20px; left: 20px; color: white; font-size: 26px; text-shadow: 2px 2px 5px #000; }
+        #msg { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); color: #FFD700; font-size: 45px; 
+               font-weight: bold; display: none; text-align: center; background: rgba(0,0,0,0.6); padding: 30px; border-radius: 20px; border: 2px solid #FFD700; z-index: 100; }
+        #gameOver { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; text-align: center; 
+                    display: none; background: rgba(139, 0, 0, 0.9); padding: 40px; border-radius: 25px; border: 3px solid white; z-index: 200; }
+        button { padding: 12px 25px; font-size: 22px; cursor: pointer; background: #228B22; color: white; border: none; border-radius: 8px; margin-top: 15px; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">النقاط: <span id="score">0</span></div>
+    <div id="msg">🦅 تحية البطل! 🫡</div>
+    <div id="gameOver">
+        <h1 id="deathReason">لقد سقطت!</h1>
+        <p>نقاطك النهائية: <span id="finalScore">0</span></p>
+        <button onclick="resetGame()">إعادة المحاولة 🔄</button>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const msgEl = document.getElementById('msg');
+const gameOverEl = document.getElementById('gameOver');
+const deathReason = document.getElementById('deathReason');
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let score = 0;
+let projectileSpeed = 1.2;
+let isSaluting = false;
+let isGameOver = false;
+let frame = 0;
+
+// تعديل مكان النسر ليكون في الشمال (أعلى اليسار)
+const eagle = {
+    x: 80, 
+    y: 100, // يبدأ من الأعلى (شمال الشاشة)
+    velocity: 0, 
+    gravity: 0.12, 
+    jump: -4.0,
+    r: 25
+};
+
+let projectiles = [];
+
+function flap() { if (!isSaluting && !isGameOver) eagle.velocity = eagle.jump; }
+window.addEventListener('mousedown', flap);
+window.addEventListener('touchstart', (e) => { e.preventDefault(); flap(); });
+
+function getSkyColor() {
+    if (score < 10) return "#1a2a6c"; 
+    if (score < 20) return "#b21f1f"; 
+    if (score < 30) return "#fdbb2d"; 
+    return "#4facfe"; 
+}
+
+function drawScene() {
+    ctx.fillStyle = getSkyColor();
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = score < 20 ? "#0d0d0d" : "#1e3d1a";
+    ctx.beginPath();
+    ctx.moveTo(0, canvas.height);
+    ctx.lineTo(canvas.width*0.3, canvas.height-200);
+    ctx.lineTo(canvas.width*0.7, canvas.height-150);
+    ctx.lineTo(canvas.width, canvas.height);
+    ctx.fill();
+
+    ctx.fillStyle = '#5D4037'; 
+    ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+    ctx.fillStyle = '#388E3C'; 
+    ctx.fillRect(0, canvas.height - 60, canvas.width, 20);
+}
+
+function drawEagle() {
+    ctx.save();
+    ctx.translate(eagle.x, eagle.y);
+    ctx.rotate(eagle.velocity * 0.05);
+    let wingAnim = Math.sin(frame * 0.1) * 18;
+    ctx.fillStyle = "#4E342E";
+    ctx.beginPath(); ctx.ellipse(-5, wingAnim, 35, 10, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#3E2723";
+    ctx.beginPath(); ctx.ellipse(0, 0, 30, 15, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "white";
+    ctx.beginPath(); ctx.arc(28, -6, 13, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#FFD600";
+    ctx.beginPath(); ctx.moveTo(38, -6); ctx.lineTo(50, 0); ctx.lineTo(38, 4); ctx.fill();
+    ctx.restore();
+}
+
+function updateProjectiles() {
+    if (frame % Math.max(50, 150 - score) === 0 && !isSaluting && !isGameOver) {
+        projectiles.push({ x: canvas.width, y: Math.random() * (canvas.height - 150), r: 18 });
+    }
+    projectiles.forEach((p, i) => {
+        p.x -= (projectileSpeed + 1.5);
+        let grad = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, p.r*1.5);
+        grad.addColorStop(0, "#FFF500"); grad.addColorStop(0.5, "#FF5722"); grad.addColorStop(1, "#D50000");
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fill();
+
+        if (!isSaluting && Math.hypot(eagle.x - p.x, eagle.y - p.y) < 35) {
+            endGame("أحرقتك الطلقات النارية!");
+        }
+        if (p.x < -50) {
+            projectiles.splice(i, 1);
+            score++;
+            scoreEl.innerText = score;
+            if (score % 10 === 0 && score <= 60) projectileSpeed += 0.7;
+            if (score % 40 === 0) performSalute();
+        }
+    });
+}
+
+function performSalute() {
+    isSaluting = true;
+    msgEl.style.display = "block";
+    let groundPos = canvas.height - 100;
+    const descent = setInterval(() => {
+        if (eagle.y < groundPos) eagle.y += 3;
+        else {
+            clearInterval(descent);
+            setTimeout(() => {
+                isSaluting = false;
+                msgEl.style.display = "none";
+                eagle.velocity = -4; 
+            }, 2000);
+        }
+    }, 20);
+}
+
+function endGame(reason) {
+    isGameOver = true;
+    deathReason.innerText = reason;
+    gameOverEl.style.display = "block";
+    document.getElementById('finalScore').innerText = score;
+}
+
+function resetGame() {
+    score = 0; projectileSpeed = 1.2;
+    eagle.x = 80; eagle.y = 100; // إعادة النسر لمكانه في الشمال
+    eagle.velocity = 0;
+    projectiles = []; isGameOver = false; isSaluting = false;
+    scoreEl.innerText = "0"; gameOverEl.style.display = "none"; frame = 0;
+}
+
+function loop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    frame++;
+    drawScene();
+    if (!isGameOver) {
+        if (!isSaluting) {
+            eagle.velocity += eagle.gravity;
+            eagle.y += eagle.velocity;
+            if (eagle.y > canvas.height - 85) endGame("لقد اصطدمت بالأرض!");
+            if (eagle.y < 0) { eagle.y = 0; eagle.velocity = 0; }
+        }
+        updateProjectiles();
+    }
+    drawEagle();
+    requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+});
+
+loop();
+</script>
+</body>
+</html>
